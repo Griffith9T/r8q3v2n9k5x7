@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "extensions": [
+    {
+      "id": "v8q2m9",
+      "name": "Media Catalog",
+      "version": "1.0.0",
+      "author": "Community",
+      "website": null,
+      "iconUrl": null,
+      "lang": "en",
+      "capabilities": [
+        "LATEST_RELEASES",
+        "PLAYBACK"
+      ],
+      "resolverDependencies": [],
+      "isNsfw": false,
+      "type": "source",
+      "manifestUrl": "https://raw.githubusercontent.com/Griffith9T/r8q3v2n9k5x7/main/extensions/v8q2m9.manifest.json"
+    }
+  ]
+}
