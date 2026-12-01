@@ -151,7 +151,7 @@ function toAnimeTitle(record) {
 
 function catalogForSection(section, page) {
     var apiSection = section === "series" ? "serie" : "movie";
-    var path = "/api/" + apiSection + "/by/filtres/1/created/" + page + "/" + API_KEY + "/";
+    var path = "/api/" + apiSection + "/by/filtres/0/created/" + page + "/" + API_KEY + "/";
     var response = requestJson(path);
     return catalogArray(response.data, section, response.base);
 }
