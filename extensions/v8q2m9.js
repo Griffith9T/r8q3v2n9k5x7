@@ -1,464 +1,213 @@
-// Generic catalogue adapter for Hibiki. Metadata and playback URLs come from the configured API.
-var API_KEY = "4F5A9C3D9A86FA54EACEDDD635185";
-var API_BASES = [
-    "https://server-hi-speed-iran.info",
-    "https://hostinnegar.com"
-];
+// Nana TV WordPress scraper adapter for Hibiki.
+// Uses the same three catalogue sites and HTML/player extraction approach as NANA TV.
 var SOURCE_ID = "v8q2m9";
-var USER_AGENT = "okhttp/4.12.0";
-var MEDIA_EXTENSIONS = [".m3u8", ".mpd", ".mp4", ".m4v", ".webm", ".mkv", ".mov", ".avi", ".ts", ".flv"];
-var SOURCE_KEYS = ["sources", "source", "streams", "videos", "files", "links", "downloads"];
+var SOURCE_SITES = [
+  "https://www.f2mflix.top",
+  "https://www.oldtowns.top",
+  "https://www.film2med.top"
+];
+var UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36";
+var MEDIA_EXT = [".m3u8",".mpd",".mp4",".m4v",".webm",".mkv",".mov",".avi",".ts",".flv"];
 var titleCache = {};
 var episodeCache = {};
 
-function S(value) {
-    return value === null || value === undefined ? "" : String(value);
+function S(v) { return v === null || v === undefined ? "" : String(v); }
+function abs(el, attr) { return S(el.absUrl(attr)); }
+function get(url, referer) {
+  var r = fetch(url, { method:"GET", headers:{
+    "User-Agent":UA, "Accept":"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language":"fa-IR,fa;q=0.9,en-US;q=0.7", "Referer":referer || url,
+    "Cache-Control":"no-cache"
+  }});
+  if (!r || r.ok === false || (Number(r.status||0) >= 400)) throw new Error("HTTP " + S(r && r.status));
+  return S(r.body);
 }
-
-function safeNumber(value) {
-    if (value === null || value === undefined || value === "") return null;
-    var n = Number(value);
-    return isFinite(n) ? n : null;
+function parse(url, referer) { return Jsoup.parse(get(url,referer),url); }
+function bodyOf(doc) {
+  var b=doc.selectFirst(".entry-content, .post-content, .td-post-content, .article-content, article, main");
+  return b || doc.body();
 }
-
-function requestJson(path) {
-    var lastError = null;
-    for (var i = 0; i < API_BASES.length; i++) {
-        var base = API_BASES[i].replace(/\/+$/, "");
-        try {
-            var response = fetch(base + path, {
-                headers: {
-                    "User-Agent": USER_AGENT,
-                    "Accept": "application/json",
-                    "Cache-Control": "no-cache"
-                }
-            });
-            var status = Number(response.status || 0);
-            if (response.ok === false || (status > 0 && (status < 200 || status >= 300))) {
-                throw new Error("Catalogue API returned HTTP " + status);
-            }
-            var body = S(response.body);
-            if (!body) throw new Error("Catalogue API returned an empty response");
-            return { data: JSON.parse(body), base: base };
-        } catch (error) {
-            lastError = error;
-        }
+function textOf(el, selectors) {
+  var x=el.selectFirst(selectors);
+  return x ? S(x.text()).trim() : "";
+}
+function guessType(title, meta, url) {
+  var v=(title+" "+meta+" "+url).toLowerCase();
+  if (/سریال|مینی سریال|فصل|قسمت|اپیزود|series|season|episode|tv.?show|s\d{1,2}e\d{1,2}|\d{1,2}x\d{1,2}/i.test(v)) return "series";
+  return "movie";
+}
+function pageCards(doc, site) {
+  var cards=doc.select("article, .post-item, .movie-item, .film-item, .item, .type-post");
+  var out=[], seen={};
+  if (cards.size()===0) cards=doc.select("a[href]");
+  for(var i=0;i<cards.size();i++) {
+    var n=cards.get(i);
+    var a=n.tagName()==="a" ? n : n.selectFirst("h1 a[href],h2 a[href],h3 a[href],.entry-title a[href],.post-title a[href],.title a[href],a[href]");
+    if(!a) continue;
+    var url=abs(a,"href");
+    if(!/^https?:\/\//i.test(url) || url===site+"/" || url===site) continue;
+    var host=Jsoup.parse("",site).baseUri();
+    if(url.indexOf(site) !== 0 && url.indexOf("https://"+site.replace(/^https?:\/\//,""))!==0) continue;
+    var title=textOf(n,"h1,h2,h3,.entry-title,.post-title,.title") || S(a.text()).trim();
+    if(title.length<2 || seen[url]) continue;
+    var image=n.selectFirst("img[data-src],img[data-lazy-src],img[src]");
+    var poster=image ? (image.hasAttr("data-src")?abs(image,"data-src"):(image.hasAttr("data-lazy-src")?abs(image,"data-lazy-src"):abs(image,"src"))) : "";
+    var meta=S(n.className())+" "+S(n.text())+" "+url;
+    var kind=guessType(title,meta,url);
+    var desc=textOf(n,".entry-summary,.excerpt,.description,p");
+    var record={id:site+"|"+url, url:url, site:site, title:title, poster:poster, description:desc, category:kind};
+    seen[url]=true; out.push(record); titleCache[record.id]=record;
+  }
+  return out;
+}
+function listing(site, query, page) {
+  var url;
+  if(query) url=site+"/?s="+encodeURIComponent(query);
+  else url=page<=1?site+"/":site+"/page/"+page+"/";
+  return pageCards(parse(url,site+"/"),site);
+}
+function allRecords(query, offset, limit) {
+  var out=[], errors=[];
+  for(var s=0;s<SOURCE_SITES.length;s++) {
+    var site=SOURCE_SITES[s], success=false;
+    for(var p=1;p<= (query?1:3);p++) {
+      try {
+        var rows=listing(site,query,p); success=true;
+        for(var i=0;i<rows.length;i++) out.push(rows[i]);
+        if(rows.length===0) break;
+      } catch(e) { errors.push(site+": "+S(e)); if(p===1) break; }
     }
-    throw lastError || new Error("Catalogue API is unavailable");
+    if(!success) continue;
+  }
+  var seen={}, unique=[];
+  for(var j=0;j<out.length;j++) if(!seen[out[j].id]) {seen[out[j].id]=true;unique.push(out[j]);}
+  if(!unique.length && errors.length) throw new Error(errors.join(" | "));
+  return unique.slice(offset,offset+limit);
 }
-
-function categoryFromValue(value, fallback) {
-    var text = S(value).toLowerCase();
-    if (text.indexOf("serie") >= 0 || text.indexOf("series") >= 0 ||
-        text.indexOf("episode") >= 0 || text.indexOf("tv") >= 0 ||
-        text.indexOf("channel") >= 0) return "series";
-    if (text.indexOf("movie") >= 0 || text.indexOf("film") >= 0 ||
-        text.indexOf("poster") >= 0) return "movie";
-    return fallback || "movie";
+function findRecord(id) {
+  if(titleCache[id]) return titleCache[id];
+  var pos=S(id).indexOf("|");
+  if(pos<0) throw new Error("Unknown title");
+  var site=S(id).substring(0,pos), url=S(id).substring(pos+1);
+  var rows=pageCards(parse(url,site+"/"),site);
+  if(rows.length) return rows[0];
+  var r={id:id,url:url,site:site,title:url,category:"movie"};
+  titleCache[id]=r; return r;
 }
-
-function catalogArray(data, fallback, base) {
-    var out = [];
-    function walk(node, defaultType, depth) {
-        if (!node || depth > 12) return;
-        if (Array.isArray(node)) {
-            for (var i = 0; i < node.length; i++) walk(node[i], defaultType, depth + 1);
-            return;
-        }
-        if (typeof node !== "object") return;
-
-        if (Array.isArray(node.posters)) walk(node.posters, "movie", depth + 1);
-        if (Array.isArray(node.channels)) walk(node.channels, "series", depth + 1);
-        if (Array.isArray(node.results)) walk(node.results, defaultType, depth + 1);
-        if (Array.isArray(node.items)) walk(node.items, defaultType, depth + 1);
-        if (node.data && (Array.isArray(node.data) || typeof node.data === "object")) {
-            walk(node.data, defaultType, depth + 1);
-        }
-
-        var id = node.id !== undefined && node.id !== null ? S(node.id) : "";
-        var title = S(node.title || node.name || node.originalName).trim();
-        if (id && title) {
-            var rawType = node.type || node.category || node.mediaType || defaultType;
-            out.push({
-                raw: node,
-                apiId: id,
-                title: title,
-                category: categoryFromValue(rawType, defaultType),
-                base: base || API_BASES[0]
-            });
-        }
+function toTitle(r) {
+  return AnimeTitle({
+    id:r.id, englishName:r.title, originalName:r.title,
+    type:r.category==="series"?"tv":"movie", posterUrl:r.poster||null,
+    pageUrl:r.url, description:r.description||null,
+    year:null, episodeCount:null, genres:[]
+  });
+}
+function resolve(raw, base) {
+  raw=S(raw).trim().replace(/&amp;/g,"&").replace(/\\\//g,"/");
+  if(!raw || /^(javascript:|data:|#)/i.test(raw)) return "";
+  return S(Jsoup.resolve(base,raw));
+}
+function mediaLinks(url) {
+  var doc=parse(url,url), body=bodyOf(doc), found=[], seen={};
+  function add(raw, label, frame) {
+    var u=resolve(raw,url);
+    if(!/^https?:\/\//i.test(u) || seen[u]) return;
+    var clean=u.toLowerCase().split("?")[0].split("#")[0];
+    var ext=MEDIA_EXT.some(function(x){return clean.endsWith(x);});
+    if(frame || ext) {
+      seen[u]=true;
+      found.push({url:u,label:label||"Original quality",embed:!!frame,referer:url});
     }
-    walk(data, fallback, 0);
-
-    var seen = {};
-    return out.filter(function (item) {
-        var key = item.category + "::" + item.apiId;
-        if (seen[key]) return false;
-        seen[key] = true;
-        return true;
+  }
+  var nodes=body.select("video[src],video source[src],source[src],iframe[src],iframe[data-src],iframe[data-lazy-src],[data-hls],[data-file],[data-url],a[href]");
+  for(var i=0;i<nodes.size();i++) {
+    var el=nodes.get(i), tag=S(el.tagName()).toLowerCase();
+    var raw=el.hasAttr("src")?S(el.attr("src")):
+      el.hasAttr("data-src")?S(el.attr("data-src")):
+      el.hasAttr("data-lazy-src")?S(el.attr("data-lazy-src")):
+      el.hasAttr("data-hls")?S(el.attr("data-hls")):
+      el.hasAttr("data-file")?S(el.attr("data-file")):
+      el.hasAttr("data-url")?S(el.attr("data-url")):S(el.attr("href"));
+    add(raw,S(el.text()).trim(),tag==="iframe");
+  }
+  var scripts=doc.select("script:not([src])");
+  var pats=[
+    /(?:file|src|source|hls|mp4)\s*[:=]\s*["'](https?:\/\/[^"'\s]+)["']/ig,
+    /["'](https?:\/\/[^"'\s]+\.(?:m3u8|mpd|mp4|m4v|webm|mkv)(?:\?[^"']*)?)["']/ig
+  ];
+  for(var si=0;si<scripts.size();si++) {
+    var st=S(scripts.get(si).data()).replace(/\\\//g,"/");
+    for(var pi=0;pi<pats.length;pi++) {
+      pats[pi].lastIndex=0; var m;
+      while((m=pats[pi].exec(st))!==null) add(m[1],"Original quality",false);
+    }
+  }
+  return found;
+}
+function groupsFor(record) {
+  var episodeLinks=[];
+  try {
+    var doc=parse(record.url,record.site+"/"), body=bodyOf(doc);
+    var anchors=body.select("a[href]");
+    for(var i=0;i<anchors.size();i++) {
+      var a=anchors.get(i), href=abs(a,"href"), label=S(a.text()).trim();
+      if(!href || href===record.url || href.indexOf(record.site)!==0 || label.length<1) continue;
+      if(/قسمت|اپیزود|episode|s\d{1,2}e\d{1,2}|فصل\s*\d+/i.test(label+" "+href)) {
+        episodeLinks.push({url:href,label:label});
+      }
+    }
+  } catch(e) {}
+  var unique={}, eps=[];
+  for(var j=0;j<episodeLinks.length;j++) if(!unique[episodeLinks[j].url]) {
+    unique[episodeLinks[j].url]=true;
+    var eid=record.id+"|ep|"+eps.length;
+    episodeCache[eid]={url:episodeLinks[j].url,record:record};
+    eps.push({id:eid,number:eps.length+1,title:episodeLinks[j].label});
+  }
+  if(!eps.length) {
+    var eid2=record.id+"|ep|0";
+    episodeCache[eid2]={url:record.url,record:record};
+    eps.push({id:eid2,number:1,title:record.category==="series"?"Episode 1":"Full movie"});
+  }
+  return [{id:record.id+"|group",title:record.category==="series"?"Episodes":"Movie",episodes:eps}];
+}
+function linksFor(url) {
+  var rows=mediaLinks(url), out=[];
+  for(var i=0;i<rows.length;i++) {
+    var r=rows[i], clean=r.url.toLowerCase().split("?")[0].split("#")[0], type="EMBED";
+    if(clean.indexOf(".m3u8")>=0) type="DIRECT_HLS";
+    else if(clean.indexOf(".mpd")>=0) type="DIRECT_DASH";
+    else if(MEDIA_EXT.some(function(x){return clean.endsWith(x);})) type="DIRECT_MP4";
+    out.push({
+      url:r.url,type:type,quality:r.label,playerName:"NANA TV scraper",
+      headers:{"Referer":r.referer,"User-Agent":UA}
     });
+  }
+  return out;
 }
-
-function rememberItem(item) {
-    var raw = item.raw || {};
-    var poster = raw.cover || raw.image || raw.poster || raw.posterUrl || "";
-    if (poster && typeof poster === "object") poster = poster.url || poster.src || poster.optimized && poster.optimized.src || "";
-    var year = safeNumber(raw.year || raw.seasonYear);
-    var genres = [];
-    if (Array.isArray(raw.genres)) {
-        for (var i = 0; i < raw.genres.length; i++) {
-            var value = raw.genres[i];
-            var name = typeof value === "string" ? value : value && (value.name || value.title);
-            if (name) genres.push(S(name));
-        }
-    } else if (typeof raw.genres === "string") {
-        genres = raw.genres.split(/[,;|]/).map(function (x) { return x.trim(); }).filter(Boolean);
-    }
-
-    var record = {
-        id: item.category + "::" + item.apiId,
-        apiId: item.apiId,
-        category: item.category,
-        title: item.title,
-        posterUrl: S(poster),
-        year: year,
-        description: S(raw.description || raw.overview || raw.plot || ""),
-        genres: genres,
-        raw: raw,
-        base: item.base || API_BASES[0]
-    };
-    titleCache[record.id] = record;
-    return record;
-}
-
-function toAnimeTitle(record) {
-    var raw = record.raw || {};
-    return AnimeTitle({
-        id: record.id,
-        englishName: record.title,
-        originalName: record.title,
-        year: record.year,
-        type: record.category === "movie" ? "movie" : "tv",
-        episodeCount: safeNumber(raw.episodes_total || raw.episode_count || raw.episodesCount),
-        availableEpisodeCount: Array.isArray(raw.episodes) ? raw.episodes.length : null,
-        posterUrl: record.posterUrl || null,
-        pageUrl: /^https?:\/\//i.test(S(raw.url || raw.pageUrl)) ? S(raw.url || raw.pageUrl) : null,
-        description: record.description || null,
-        genres: record.genres
-    });
-}
-
-function catalogForSection(section, page) {
-    var apiSection = section === "series" ? "serie" : "movie";
-    var path = "/api/" + apiSection + "/by/filtres/1/created/" + page + "/" + API_KEY + "/";
-    var response = requestJson(path);
-    return catalogArray(response.data, section, response.base);
-}
-
-function allCatalogItems(offset, limit, category) {
-    var pageSize = 30;
-    var lastPage = Math.min(19, Math.floor(Math.max(offset + limit - 1, 0) / pageSize));
-    var sections = category === "movie" ? ["movie"] :
-        (category === "series" ? ["series"] : ["movie", "series"]);
-    var combined = [];
-    var successfulSections = 0;
-    var firstError = null;
-
-    for (var s = 0; s < sections.length; s++) {
-        var succeeded = false;
-        for (var page = 0; page <= lastPage; page++) {
-            try {
-                var items = catalogForSection(sections[s], page);
-                succeeded = true;
-                for (var i = 0; i < items.length; i++) combined.push(items[i]);
-                if (items.length === 0) break;
-            } catch (error) {
-                if (!firstError) firstError = error;
-                if (page === 0) break;
-            }
-        }
-        if (succeeded) successfulSections++;
-    }
-
-    if (successfulSections === 0 && firstError) throw firstError;
-    var seen = {};
-    var records = [];
-    for (var j = 0; j < combined.length; j++) {
-        var key = combined[j].category + "::" + combined[j].apiId;
-        if (seen[key]) continue;
-        seen[key] = true;
-        records.push(rememberItem(combined[j]));
-    }
-    return records;
-}
-
-function searchCatalog(query) {
-    var response = requestJson("/api/search/" + encodeURIComponent(query) + "/" + API_KEY + "/");
-    return catalogArray(response.data, "movie", response.base).map(rememberItem);
-}
-
-function selectedCategory(filters) {
-    var value = filters && filters.type;
-    if (Array.isArray(value)) value = value.length ? value[0] : "";
-    if (value && typeof value === "object") value = value.include && value.include[0] || "";
-    var text = S(value).toLowerCase();
-    if (text === "movie" || text === "movies") return "movie";
-    if (text === "series" || text === "tv" || text === "serie") return "series";
-    return "all";
-}
-
-function findRecord(titleId) {
-    var id = S(titleId);
-    if (titleCache[id]) return titleCache[id];
-
-    var separator = id.indexOf("::");
-    if (separator <= 0) throw new Error("Invalid catalogue title id");
-    var category = id.substring(0, separator);
-    var apiId = id.substring(separator + 2);
-    if (category !== "movie" && category !== "series") throw new Error("Unknown catalogue title type");
-
-    for (var page = 0; page < 20; page++) {
-        var items = catalogForSection(category, page);
-        for (var i = 0; i < items.length; i++) {
-            if (items[i].apiId === apiId) return rememberItem(items[i]);
-        }
-        if (items.length === 0) break;
-    }
-
-    try {
-        var matches = searchCatalog(apiId);
-        for (var m = 0; m < matches.length; m++) {
-            if (matches[m].apiId === apiId && matches[m].category === category) return matches[m];
-        }
-    } catch (ignored) { }
-    throw new Error("This title is no longer available in the catalogue");
-}
-
-function sourceArray(node) {
-    var output = [];
-    function walk(value, parentKey, depth) {
-        if (!value || depth > 12) return;
-        if (Array.isArray(value)) {
-            for (var i = 0; i < value.length; i++) walk(value[i], parentKey, depth + 1);
-            return;
-        }
-        if (typeof value !== "object") {
-            if (typeof value === "string" && SOURCE_KEYS.indexOf(parentKey) >= 0 && /^https?:\/\//i.test(value)) {
-                output.push({ url: value, type: parentKey === "downloads" ? "download" : "video" });
-            }
-            return;
-        }
-
-        var fields = ["url", "file", "src", "stream_url", "video_url", "download_url"];
-        var urlField = "";
-        for (var f = 0; f < fields.length; f++) {
-            if (value[fields[f]]) { urlField = fields[f]; break; }
-        }
-        var url = urlField ? S(value[urlField]) : "";
-        var clean = url.toLowerCase().split("?")[0].split("#")[0];
-        var hasExtension = MEDIA_EXTENSIONS.some(function (ext) { return clean.endsWith(ext); });
-        var kind = S(value.type || value.format || value.kind || parentKey).toLowerCase();
-        var sourceContext = SOURCE_KEYS.indexOf(parentKey) >= 0 ||
-            urlField === "file" || urlField === "src" ||
-            urlField === "stream_url" || urlField === "video_url" ||
-            urlField === "download_url";
-        var typed = /hls|mp4|video|stream|dash|mpd|download|m3u8/.test(kind);
-        if (url && /^https?:\/\//i.test(url) && (sourceContext || hasExtension || typed)) {
-            output.push({
-                url: url,
-                type: kind,
-                quality: S(value.quality || value.resolution || value.label),
-                name: S(value.name || value.server || value.hoster || value.provider),
-                language: S(value.language || value.lang || value.translation)
-            });
-        }
-
-        for (var key in value) {
-            if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
-            if (SOURCE_KEYS.indexOf(key) >= 0 || key === "data" || key === "items" || key === "results") {
-                walk(value[key], key, depth + 1);
-            }
-        }
-    }
-    walk(node, "", 0);
-
-    var seen = {};
-    return output.filter(function (item) {
-        if (seen[item.url]) return false;
-        seen[item.url] = true;
-        return true;
-    });
-}
-
-function isDownloadSource(source) {
-    var kind = S(source.type).toLowerCase();
-    var url = S(source.url).toLowerCase();
-    return kind.indexOf("download") >= 0 ||
-        url.indexOf("/download/") >= 0 ||
-        url.indexOf("/dl/") >= 0 ||
-        url.indexOf("attachment") >= 0;
-}
-
-function playerType(source) {
-    var url = S(source.url).toLowerCase().split("?")[0].split("#")[0];
-    var kind = S(source.type).toLowerCase();
-    if (url.indexOf(".m3u8") >= 0 || kind.indexOf("hls") >= 0 || kind.indexOf("m3u8") >= 0) return "DIRECT_HLS";
-    if (url.endsWith(".mpd") || kind.indexOf("dash") >= 0 || kind.indexOf("mpd") >= 0) return "DIRECT_DASH";
-    for (var i = 0; i < MEDIA_EXTENSIONS.length; i++) {
-        if (url.endsWith(MEDIA_EXTENSIONS[i])) return "DIRECT_MP4";
-    }
-    if (kind.indexOf("mp4") >= 0 || kind.indexOf("video") >= 0 || kind.indexOf("stream") >= 0) return "DIRECT_MP4";
-    return "EMBED";
-}
-
-function toPlayerLinks(node, referer) {
-    var rows = sourceArray(node);
-    var links = [];
-    for (var i = 0; i < rows.length; i++) {
-        var source = rows[i];
-        if (!source.url || isDownloadSource(source)) continue;
-        links.push({
-            url: source.url,
-            type: playerType(source),
-            quality: source.quality || null,
-            headers: { "Referer": "https://twitter.com/", "User-Agent": "googleusercontent" },
-            playerName: source.name || "Media Catalog",
-            translation: source.language || null,
-            segments: [],
-            videoId: null
-        });
-    }
-    return links;
-}
-
-function collectEpisodeArrays(root) {
-    var output = [];
-    function walk(node, depth) {
-        if (!node || depth > 12) return;
-        if (Array.isArray(node)) {
-            for (var i = 0; i < node.length; i++) walk(node[i], depth + 1);
-            return;
-        }
-        if (typeof node !== "object") return;
-        if (Array.isArray(node.episodes)) {
-            output.push({ owner: node, episodes: node.episodes });
-            return;
-        }
-        var keys = ["seasons", "data", "results", "items", "series"];
-        for (var k = 0; k < keys.length; k++) {
-            if (node[keys[k]]) walk(node[keys[k]], depth + 1);
-        }
-    }
-    walk(root, 0);
-    if (output.length === 0 && Array.isArray(root) && root.length > 0) {
-        var looksLikeEpisodes = root.some(function (item) {
-            return item && typeof item === "object" &&
-                (item.sources || item.url || item.files || item.streams);
-        });
-        if (looksLikeEpisodes) output.push({ owner: {}, episodes: root });
-    }
-    return output;
-}
-
-function loadSeriesGroups(record) {
-    var path = "/api/season/by/serie/" + encodeURIComponent(record.apiId) + "/" + API_KEY + "/";
-    var response = requestJson(path);
-    var containers = collectEpisodeArrays(response.data);
-    var groups = [];
-
-    for (var s = 0; s < containers.length; s++) {
-        var container = containers[s];
-        var owner = container.owner || {};
-        var groupId = record.id + "::season::" + s;
-        var groupTitle = S(owner.title || owner.name || owner.season || "Season " + (s + 1));
-        var episodes = [];
-
-        for (var e = 0; e < container.episodes.length; e++) {
-            var rawEpisode = container.episodes[e];
-            if (!rawEpisode || typeof rawEpisode !== "object") continue;
-            var apiEpisodeId = rawEpisode.id !== undefined && rawEpisode.id !== null ?
-                S(rawEpisode.id) : S(rawEpisode.episode_id || e + 1);
-            var episodeId = record.id + "::s" + s + "::e" + e + "::" + apiEpisodeId;
-            var number = safeNumber(rawEpisode.number || rawEpisode.ordinal ||
-                rawEpisode.episode_number || rawEpisode.episode || e + 1);
-            var episodeTitle = S(rawEpisode.title || rawEpisode.name || rawEpisode.label ||
-                "Episode " + (number || e + 1));
-            episodeCache[episodeId] = { raw: rawEpisode, record: record, base: response.base };
-            episodes.push({ id: episodeId, number: number || e + 1, title: episodeTitle });
-        }
-        if (episodes.length > 0) {
-            groups.push({ id: groupId, title: groupTitle, episodes: episodes, qualityLabel: null });
-        }
-    }
-    return groups;
-}
-
 var Provider = {
-    search: function (requestJson) {
-        var request = JSON.parse(S(requestJson));
-        var offset = Math.max(Number(request.offset || 0), 0);
-        var limit = Math.min(Math.max(Number(request.limit || 20), 1), 60);
-        var category = selectedCategory(request.filters || {});
-        var query = S(request.query).trim();
-        var records = query ? searchCatalog(query) : allCatalogItems(offset, limit, category);
-        if (category !== "all") {
-            records = records.filter(function (record) { return record.category === category; });
-        }
-        return records.slice(offset, offset + limit).map(toAnimeTitle);
-    },
-
-    latest: function (limit) {
-        var count = Math.min(Math.max(Number(limit || 20), 1), 60);
-        return allCatalogItems(0, count, "all").slice(0, count).map(toAnimeTitle);
-    },
-
-    getById: function (id) {
-        return toAnimeTitle(findRecord(id));
-    },
-
-    getSettings: function () {
-        return {
-            sortOptions: [{ id: "created", title: "Recently added" }],
-            filters: [{
-                id: "type",
-                title: "Content type",
-                type: "select",
-                options: [
-                    { id: "movie", title: "Movies" },
-                    { id: "series", title: "TV Series" }
-                ]
-            }]
-        };
-    },
-
-    getPlaybackGroups: function (titleId) {
-        var record = findRecord(titleId);
-        if (record.category === "movie") {
-            var episodeId = record.id + "::full";
-            episodeCache[episodeId] = { raw: record.raw, record: record, base: record.base };
-            return [{
-                id: record.id + "::movie",
-                title: "Movie",
-                episodes: [{ id: episodeId, number: 1, title: "Full movie" }],
-                qualityLabel: null
-            }];
-        }
-        return loadSeriesGroups(record);
-    },
-
-    getPlayerLinks: function (titleId, groupId, episodeId) {
-        var record = findRecord(titleId);
-        var cached = episodeCache[S(episodeId)];
-        if (!cached && record.category === "series") {
-            loadSeriesGroups(record);
-            cached = episodeCache[S(episodeId)];
-        }
-        if (!cached && record.category === "movie") {
-            cached = { raw: record.raw, record: record, base: record.base };
-            episodeCache[S(episodeId)] = cached;
-        }
-        if (!cached) throw new Error("Episode data expired; reopen the episode list and try again");
-        var links = toPlayerLinks(cached.raw || record.raw || {}, cached.base || record.base);
-        return links;
-    }
+  search:function(requestJson) {
+    var req=JSON.parse(S(requestJson)), q=S(req.query).trim();
+    var offset=Math.max(0,Number(req.offset||0)), limit=Math.min(60,Math.max(1,Number(req.limit||20)));
+    var category=req.filters&&req.filters.type, c=S(category).toLowerCase();
+    var rows=allRecords(q,0,Math.min(180,offset+limit));
+    if(c==="movie"||c==="series") rows=rows.filter(function(r){return r.category===c;});
+    return rows.slice(offset,offset+limit).map(toTitle);
+  },
+  latest:function(limit) {
+    return allRecords("",0,Math.min(60,Math.max(1,Number(limit||20)))).map(toTitle);
+  },
+  getById:function(id) { return toTitle(findRecord(id)); },
+  getSettings:function() {
+    return {sortOptions:[{id:"latest",title:"Recently added"}],filters:[{id:"type",title:"Content type",type:"select",options:[{id:"movie",title:"Movies"},{id:"series",title:"TV Series"}]}]};
+  },
+  getPlaybackGroups:function(titleId) { return groupsFor(findRecord(titleId)); },
+  getPlayerLinks:function(titleId,groupId,episodeId) {
+    var r=findRecord(titleId), ep=episodeCache[S(episodeId)];
+    if(!ep) { groupsFor(r); ep=episodeCache[S(episodeId)]; }
+    if(!ep) throw new Error("Episode not found. Reopen the episode list.");
+    var out=linksFor(ep.url);
+    if(!out.length) throw new Error("No playable stream was found on this page. The host may require its own resolver.");
+    return out;
+  }
 };
