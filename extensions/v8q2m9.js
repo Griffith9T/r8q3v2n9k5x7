@@ -2,7 +2,8 @@
 var API_KEY = "4F5A9C3D9A86FA54EACEDDD635185";
 var API_BASES = [
     "https://server-hi-speed-iran.info",
-    "https://hostinnegar.com"
+    "https://hostinnegar.com",
+    "https://windowsdiba.info"
 ];
 var SOURCE_ID = "v8q2m9";
 var USER_AGENT = "NanaTV/1.0";
@@ -318,14 +319,9 @@ function playerType(source) {
     return "EMBED";
 }
 
-function toPlayerLinks(node, referer) {
+function toPlayerLinks(node) {
     var rows = sourceArray(node);
     var links = [];
-    // CCloud VOD streams are served in the context of the API domain. The original
-    // NANA TV client passes that API base as Referer; Twitter is only used by a
-    // separate live-channel playlist implementation and breaks some VOD hosts.
-    var playbackReferer = S(referer).trim();
-    if (playbackReferer.indexOf("http://") !== 0 && playbackReferer.indexOf("https://") !== 0) playbackReferer = API_BASES[0];
     for (var i = 0; i < rows.length; i++) {
         var source = rows[i];
         if (!source.url || isDownloadSource(source)) continue;
@@ -333,7 +329,8 @@ function toPlayerLinks(node, referer) {
             url: source.url,
             type: playerType(source),
             quality: source.quality || null,
-            headers: { "Referer": playbackReferer, "User-Agent": USER_AGENT },
+            // Match the upstream CCloud client: pass the URL directly to the player
+            // and do not invent Referer/User-Agent headers for VOD streams.
             playerName: source.name || "CCloud",
             translation: source.language || null,
             segments: [],
@@ -470,7 +467,7 @@ var Provider = {
             episodeCache[S(episodeId)] = cached;
         }
         if (!cached) throw new Error("Episode data expired; reopen the episode list and try again");
-        var links = toPlayerLinks(cached.raw || record.raw || {}, cached.base || record.base);
+        var links = toPlayerLinks(cached.raw || record.raw || {});
         return links;
     }
 };
