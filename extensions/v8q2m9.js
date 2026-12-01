@@ -6,6 +6,7 @@ var API_BASES = [
     "https://windowsdiba.info"
 ];
 var SOURCE_ID = "v8q2m9";
+var WORKER_BASE = "https://soft-bonus-1d67.griffith9t.workers.dev";
 var USER_AGENT = "NanaTV/1.0";
 var MEDIA_EXTENSIONS = [".m3u8", ".mpd", ".mp4", ".m4v", ".webm", ".mkv", ".mov", ".avi", ".ts", ".flv"];
 var SOURCE_KEYS = ["sources", "source", "streams", "videos", "files", "links", "downloads"];
@@ -22,12 +23,16 @@ function safeNumber(value) {
     return isFinite(n) ? n : null;
 }
 
+function workerProxyUrl(targetUrl) {
+    return WORKER_BASE + "/proxy?url=" + encodeURIComponent(targetUrl);
+}
+
 function requestJson(path) {
     var lastError = null;
     for (var i = 0; i < API_BASES.length; i++) {
         var base = API_BASES[i].replace(/\/+$/, "");
         try {
-            var response = fetch(base + path, {
+            var response = fetch(workerProxyUrl(base + path), {
                 headers: {
                     "User-Agent": USER_AGENT,
                     "Accept": "application/json",
@@ -310,9 +315,10 @@ function playerType(source) {
     if (url.endsWith(".m3u8") || kind === "hls" || kind === "m3u8" || kind === "application/vnd.apple.mpegurl") {
         return "DIRECT_HLS";
     }
+    // Hibiki's HTML5 player supports MP4/WebM directly, but not arbitrary
+    // Matroska (MKV), AVI or QuickTime containers. Never mislabel these as MP4.
     if (url.endsWith(".mp4") || url.endsWith(".m4v") || url.endsWith(".webm") ||
-        url.endsWith(".mov") || url.endsWith(".mkv") || url.endsWith(".avi") ||
-        kind === "mp4" || kind === "video/mp4") {
+        kind === "mp4" || kind === "video/mp4" || kind === "webm") {
         return "DIRECT_MP4";
     }
     // A generic "video"/"stream" label is not proof that the URL is a media file.
@@ -326,7 +332,7 @@ function toPlayerLinks(node) {
         var source = rows[i];
         if (!source.url || isDownloadSource(source)) continue;
         links.push({
-            url: source.url,
+            url: workerProxyUrl(source.url),
             type: playerType(source),
             quality: source.quality || null,
             // Match the upstream CCloud client: pass the URL directly to the player
