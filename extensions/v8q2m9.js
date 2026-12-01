@@ -46,8 +46,6 @@ function pageCards(doc, site) {
     if(!a) continue;
     var url=abs(a,"href");
     if(!/^https?:\/\//i.test(url) || url===site+"/" || url===site) continue;
-    var host=Jsoup.parse("",site).baseUri();
-    if(url.indexOf(site) !== 0 && url.indexOf("https://"+site.replace(/^https?:\/\//,""))!==0) continue;
     var title=textOf(n,"h1,h2,h3,.entry-title,.post-title,.title") || S(a.text()).trim();
     if(title.length<2 || seen[url]) continue;
     var image=n.selectFirst("img[data-src],img[data-lazy-src],img[src]");
@@ -176,7 +174,7 @@ function linksFor(url) {
   for(var i=0;i<rows.length;i++) {
     var r=rows[i], clean=r.url.toLowerCase().split("?")[0].split("#")[0], type="EMBED";
     if(clean.indexOf(".m3u8")>=0) type="DIRECT_HLS";
-    else if(clean.indexOf(".mpd")>=0) type="DIRECT_DASH";
+    else if(clean.indexOf(".mpd")>=0) type="EMBED";
     else if(MEDIA_EXT.some(function(x){return clean.endsWith(x);})) type="DIRECT_MP4";
     out.push({
       url:r.url,type:type,quality:r.label,playerName:"NANA TV scraper",
