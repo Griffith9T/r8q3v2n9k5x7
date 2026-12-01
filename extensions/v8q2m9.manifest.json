@@ -1,14 +1,16 @@
 {
   "id": "v8q2m9",
   "name": "Nana TV Scrapers",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Community",
   "lang": "en",
   "capabilities": [
     "LATEST_RELEASES",
     "PLAYBACK"
   ],
-  "resolverDependencies": [],
+  "resolverDependencies": [
+    "nana-wp-player"
+  ],
   "isNsfw": false,
   "type": "source"
 }
