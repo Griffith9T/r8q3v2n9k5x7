@@ -17,6 +17,20 @@
       ],
       "isNsfw": false,
       "type": "source"
+    },
+    {
+      "id": "nana-wp-player",
+      "name": "Nana TV WordPress Player Resolver",
+      "version": "1.0.0",
+      "author": null,
+      "website": null,
+      "iconUrl": null,
+      "lang": "",
+      "capabilities": [],
+      "resolverDependencies": [],
+      "isNsfw": false,
+      "type": "player-resolver",
+      "manifestUrl": "https://raw.githubusercontent.com/Griffith9T/r8q3v2n9k5x7/main/extensions/extractors/nana-wp-player.manifest.json"
     }
   ]
 }
