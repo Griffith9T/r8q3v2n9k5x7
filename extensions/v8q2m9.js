@@ -5,7 +5,7 @@ var API_BASES = [
     "https://hostinnegar.com"
 ];
 var SOURCE_ID = "v8q2m9";
-var USER_AGENT = "okhttp/4.12.0";
+var USER_AGENT = "NanaTV/1.0";
 var MEDIA_EXTENSIONS = [".m3u8", ".mpd", ".mp4", ".m4v", ".webm", ".mkv", ".mov", ".avi", ".ts", ".flv"];
 var SOURCE_KEYS = ["sources", "source", "streams", "videos", "files", "links", "downloads"];
 var titleCache = {};
@@ -321,6 +321,11 @@ function playerType(source) {
 function toPlayerLinks(node, referer) {
     var rows = sourceArray(node);
     var links = [];
+    // CCloud VOD streams are served in the context of the API domain. The original
+    // NANA TV client passes that API base as Referer; Twitter is only used by a
+    // separate live-channel playlist implementation and breaks some VOD hosts.
+    var playbackReferer = S(referer).trim();
+    if (!/^https?:\\/\\//i.test(playbackReferer)) playbackReferer = API_BASES[0];
     for (var i = 0; i < rows.length; i++) {
         var source = rows[i];
         if (!source.url || isDownloadSource(source)) continue;
@@ -328,8 +333,8 @@ function toPlayerLinks(node, referer) {
             url: source.url,
             type: playerType(source),
             quality: source.quality || null,
-            headers: { "Referer": "https://twitter.com", "User-Agent": "okhttp/4.12.0" },
-            playerName: source.name || "Media Catalog",
+            headers: { "Referer": playbackReferer, "User-Agent": USER_AGENT },
+            playerName: source.name || "CCloud",
             translation: source.language || null,
             segments: [],
             videoId: null
