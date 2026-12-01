@@ -5,7 +5,7 @@ var API_BASES = [
     "https://hostinnegar.com"
 ];
 var SOURCE_ID = "v8q2m9";
-var USER_AGENT = "Hibiki-Catalog/1.0";
+var USER_AGENT = "okhttp/4.12.0";
 var MEDIA_EXTENSIONS = [".m3u8", ".mpd", ".mp4", ".m4v", ".webm", ".mkv", ".mov", ".avi", ".ts", ".flv"];
 var SOURCE_KEYS = ["sources", "source", "streams", "videos", "files", "links", "downloads"];
 var titleCache = {};
@@ -321,7 +321,7 @@ function toPlayerLinks(node, referer) {
             url: source.url,
             type: playerType(source),
             quality: source.quality || null,
-            headers: { "Referer": referer || API_BASES[0] + "/" },
+            headers: { "Referer": "https://twitter.com/", "User-Agent": "googleusercontent" },
             playerName: source.name || "Media Catalog",
             translation: source.language || null,
             segments: [],
