@@ -169,15 +169,28 @@ function groupsFor(record) {
   }
   return [{id:record.id+"|group",title:record.category==="series"?"Episodes":"Movie",episodes:eps}];
 }
-function linksFor(url) {
+function linksFor(url, record) {
   var rows=mediaLinks(url), out=[];
+  // The detail/episode page is the EMBED target. Hibiki's browser resolver opens it in
+  // a child frame under the source site's origin and captures the real media requests
+  // from nested player frames. Do not send a third-party iframe URL straight to <video>.
+  out.push({
+    url:url,
+    type:"EMBED",
+    quality:"Auto resolve",
+    playerName:"Nana TV Browser",
+    headers:{"Referer":record.site+"/","User-Agent":UA}
+  });
   for(var i=0;i<rows.length;i++) {
-    var r=rows[i], clean=r.url.toLowerCase().split("?")[0].split("#")[0], type="EMBED";
-    if(clean.indexOf(".m3u8")>=0) type="DIRECT_HLS";
-    else if(clean.indexOf(".mpd")>=0) type="EMBED";
-    else if(MEDIA_EXT.some(function(x){return clean.endsWith(x);})) type="DIRECT_MP4";
+    var r=rows[i];
+    if(r.embed) continue;
+    var clean=r.url.toLowerCase().split("?")[0].split("#")[0], type="";
+    if(clean.endsWith(".m3u8")) type="DIRECT_HLS";
+    else if(MEDIA_EXT.some(function(x){return x!==".mpd" && clean.endsWith(x);})) type="DIRECT_MP4";
+    if(!type) continue;
     out.push({
-      url:r.url,type:type,quality:r.label,playerName:"NANA TV scraper",
+      url:r.url,type:type,quality:r.label,
+      playerName:"NANA direct stream",
       headers:{"Referer":r.referer,"User-Agent":UA}
     });
   }
@@ -204,7 +217,7 @@ var Provider = {
     var r=findRecord(titleId), ep=episodeCache[S(episodeId)];
     if(!ep) { groupsFor(r); ep=episodeCache[S(episodeId)]; }
     if(!ep) throw new Error("Episode not found. Reopen the episode list.");
-    var out=linksFor(ep.url);
+    var out=linksFor(ep.url, ep.record);
     if(!out.length) throw new Error("No playable stream was found on this page. The host may require its own resolver.");
     return out;
   }
