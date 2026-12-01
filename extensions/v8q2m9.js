@@ -325,7 +325,7 @@ function toPlayerLinks(node, referer) {
     // NANA TV client passes that API base as Referer; Twitter is only used by a
     // separate live-channel playlist implementation and breaks some VOD hosts.
     var playbackReferer = S(referer).trim();
-    if (!/^https?:\\/\\//i.test(playbackReferer)) playbackReferer = API_BASES[0];
+    if (playbackReferer.indexOf("http://") !== 0 && playbackReferer.indexOf("https://") !== 0) playbackReferer = API_BASES[0];
     for (var i = 0; i < rows.length; i++) {
         var source = rows[i];
         if (!source.url || isDownloadSource(source)) continue;
