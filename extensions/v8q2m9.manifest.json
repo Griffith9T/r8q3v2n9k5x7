@@ -1,9 +1,9 @@
 {
   "id": "v8q2m9",
-  "name": "Nana TV CCloud",
-  "version": "1.3.4",
-  "author": "Community",
-  "lang": "en",
+  "name": "NANA TV CCloud",
+  "version": "1.4.0",
+  "author": "NANA TV",
+  "lang": "fa",
   "capabilities": [
     "LATEST_RELEASES",
     "PLAYBACK"
