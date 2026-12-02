@@ -90,9 +90,12 @@ assert.equal(movieLinks[0].type, "DIRECT_HLS");
 assert.equal(movieLinks[1].type, "DIRECT_MP4");
 assert.equal(movieLinks[2].type, "DIRECT_MKV");
 assert.ok(movieLinks.every((link) => !link.url.includes("workers.dev")));
-assert.ok(movieLinks.every((link) => link.playerName === "CCloud"));
-assert.ok(movieLinks[0].quality.includes("HLS CDN"));
-assert.ok(movieLinks[1].quality.includes("MP4 CDN"));
+assert.equal(movieLinks[0].playerName, "HLS CDN");
+assert.equal(movieLinks[0].quality, "1080p");
+assert.equal(movieLinks[1].playerName, "MP4 CDN");
+assert.equal(movieLinks[1].quality, "720p");
+assert.equal(movieLinks[2].playerName, "MKV CDN");
+assert.equal(movieLinks[2].quality, "Original");
 assert.equal(movieLinks[0].url, "https://media.example.test/master.m3u8");
 
 const seriesGroups = provider.getPlaybackGroups("series::702");
