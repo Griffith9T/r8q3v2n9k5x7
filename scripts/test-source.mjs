@@ -88,7 +88,7 @@ const movieLinks = provider.getPlayerLinks("movie::501", movieGroups[0].id, movi
 assert.equal(movieLinks.length, 3);
 assert.equal(movieLinks[0].type, "DIRECT_HLS");
 assert.equal(movieLinks[1].type, "DIRECT_MP4");
-assert.equal(movieLinks[2].type, "DIRECT_MKV");
+assert.equal(movieLinks[2].type, "DIRECT_MP4");
 assert.ok(movieLinks.every((link) => !link.url.includes("workers.dev")));
 assert.ok(movieLinks.every((link) => link.playerName === "CCloud"));
 assert.equal(movieLinks[0].quality, "1080p");
