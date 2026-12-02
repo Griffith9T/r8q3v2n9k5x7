@@ -13,9 +13,9 @@ const movie = {
   image: "https://images.example.test/movie.jpg",
   genres: [{ id: 10, title: "Drama" }],
   sources: [
-    { id: 1, quality: "1080p", type: "m3u8", name: "HLS CDN", url: "https://media.example.test/master.m3u8" },
-    { id: 2, quality: "720p", type: "mp4", name: "MP4 CDN", url: "https://media.example.test/movie.mp4" },
-    { id: 3, quality: "Original", type: "mkv", name: "MKV CDN", url: "https://media.example.test/movie.mkv" },
+    { id: 1, quality: "1080p", type: "m3u8", url: "https://media.example.test/master.m3u8" },
+    { id: 2, quality: "720p", type: "mp4", url: "https://media.example.test/movie.mp4" },
+    { id: 3, quality: "Original", type: "mkv", url: "https://media.example.test/movie.mkv" },
     { id: 4, quality: "Download", type: "download", url: "https://media.example.test/download?id=501" }
   ]
 };
@@ -90,11 +90,9 @@ assert.equal(movieLinks[0].type, "DIRECT_HLS");
 assert.equal(movieLinks[1].type, "DIRECT_MP4");
 assert.equal(movieLinks[2].type, "DIRECT_MKV");
 assert.ok(movieLinks.every((link) => !link.url.includes("workers.dev")));
-assert.equal(movieLinks[0].playerName, "HLS CDN");
+assert.ok(movieLinks.every((link) => link.playerName === "CCloud"));
 assert.equal(movieLinks[0].quality, "1080p");
-assert.equal(movieLinks[1].playerName, "MP4 CDN");
 assert.equal(movieLinks[1].quality, "720p");
-assert.equal(movieLinks[2].playerName, "MKV CDN");
 assert.equal(movieLinks[2].quality, "Original");
 assert.equal(movieLinks[0].url, "https://media.example.test/master.m3u8");
 
