@@ -12,8 +12,8 @@ https://raw.githubusercontent.com/Griffith9T/r8q3v2n9k5x7/main/repository/index.
 
 ## Playback metadata in 1.4.2
 
-- Each CCloud server/mirror is now exposed as `playerName`.
-- The API's original resolution is kept unchanged in `quality` (for example `1080p`), so Hibiki can group servers and qualities in their own menus.
+- The provider identity remains `CCloud` in `playerName`.
+- The API's original resolution is kept unchanged in `quality` (for example `1080p`); the source no longer appends a made-up fallback server label such as `Stream`.
 
 ## Playback changes in 1.4.0
 
