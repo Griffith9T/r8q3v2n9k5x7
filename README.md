@@ -10,6 +10,11 @@ Add this repository in **Sources → Repositories**:
 https://raw.githubusercontent.com/Griffith9T/r8q3v2n9k5x7/main/repository/index.json
 \`\`\`
 
+## Playback metadata in 1.4.2
+
+- Each CCloud server/mirror is now exposed as `playerName`.
+- The API's original resolution is kept unchanged in `quality` (for example `1080p`), so Hibiki can group servers and qualities in their own menus.
+
 ## Playback changes in 1.4.0
 
 - CCloud catalogue calls go directly to the CCloud API hosts through NANA TV's native extension HTTP bridge. Browser CORS does not apply to this native request path.
