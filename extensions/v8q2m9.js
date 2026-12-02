@@ -347,8 +347,8 @@ function toPlayerLinks(node) {
         links.push({
             url: source.url,
             type: type,
-            quality: source.quality || null,
-            playerName: "CCloud · " + S(server),
+            quality: source.quality ? source.quality + (server ? " · " + S(server) : "") : S(server || "Source"),
+            playerName: "CCloud",
             translation: source.language || null,
             segments: [],
             videoId: null
