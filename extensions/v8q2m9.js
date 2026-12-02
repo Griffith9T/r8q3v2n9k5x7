@@ -6,7 +6,6 @@ var API_BASES = [
     "https://windowsdiba.info"
 ];
 var SOURCE_ID = "v8q2m9";
-var WORKER_BASE = "https://soft-bonus-1d67.griffith9t.workers.dev";
 var USER_AGENT = "NanaTV/1.0";
 var MEDIA_EXTENSIONS = [".m3u8", ".mpd", ".mp4", ".m4v", ".webm", ".mkv", ".mov", ".avi", ".ts", ".flv"];
 var SOURCE_KEYS = ["sources", "source", "streams", "videos", "files", "links", "downloads"];
@@ -23,16 +22,15 @@ function safeNumber(value) {
     return isFinite(n) ? n : null;
 }
 
-function workerProxyUrl(targetUrl) {
-    return WORKER_BASE + "/proxy?url=" + encodeURIComponent(targetUrl);
-}
-
 function requestJson(path) {
     var lastError = null;
     for (var i = 0; i < API_BASES.length; i++) {
         var base = API_BASES[i].replace(/\/+$/, "");
         try {
-            var response = fetch(workerProxyUrl(base + path), {
+            // Extension fetch runs through NANA's native HTTP bridge (OkHttp on Android),
+            // not browser page fetch. CORS does not apply here, so do not wrap API requests
+            // in a public Cloudflare URL proxy.
+            var response = fetch(base + path, {
                 headers: {
                     "User-Agent": USER_AGENT,
                     "Accept": "application/json",
@@ -40,7 +38,7 @@ function requestJson(path) {
                 }
             });
             var status = Number(response.status || 0);
-            if (response.ok === false || (status > 0 && (status < 200 || status >= 300))) {
+            if (!response || response.ok === false || (status > 0 && (status < 200 || status >= 300))) {
                 throw new Error("Catalogue API returned HTTP " + status);
             }
             var body = S(response.body);
@@ -306,22 +304,27 @@ function isDownloadSource(source) {
 }
 
 function playerType(source) {
-    // Hibiki accepts a direct HLS/MP4 stream from a source. DASH is only accepted
-    // after a resolver has produced it, so do not label an unverified API URL as DASH.
+    // Keep the API's actual media type. Android's Media3 player handles HLS, DASH,
+    // MP4/WebM and Matroska; labeling MKV as EMBED (the old behavior) made the APK
+    // hand a real video file to a browser path that cannot demux it.
     var rawUrl = S(source.url).trim();
     var url = rawUrl.toLowerCase().split("?")[0].split("#")[0];
     var kind = S(source.type || source.format || source.kind).toLowerCase().trim();
 
-    if (url.endsWith(".m3u8") || kind === "hls" || kind === "m3u8" || kind === "application/vnd.apple.mpegurl") {
+    if (url.endsWith(".m3u8") || kind.indexOf("hls") >= 0 || kind === "m3u8" || kind === "application/vnd.apple.mpegurl" || kind === "application/x-mpegurl") {
         return "DIRECT_HLS";
     }
-    // Hibiki's HTML5 player supports MP4/WebM directly, but not arbitrary
-    // Matroska (MKV), AVI or QuickTime containers. Never mislabel these as MP4.
+    if (url.endsWith(".mpd") || kind.indexOf("dash") >= 0 || kind === "mpd" || kind === "application/dash+xml") {
+        return "DIRECT_DASH";
+    }
+    if (url.endsWith(".mkv") || kind.indexOf("matroska") >= 0 || kind === "mkv" || kind === "video/x-matroska") {
+        return "DIRECT_MKV";
+    }
     if (url.endsWith(".mp4") || url.endsWith(".m4v") || url.endsWith(".webm") ||
-        kind === "mp4" || kind === "video/mp4" || kind === "webm") {
+        kind === "mp4" || kind === "video/mp4" || kind === "webm" || kind === "video/webm") {
         return "DIRECT_MP4";
     }
-    // A generic "video"/"stream" label is not proof that the URL is a media file.
+    // A generic "video"/"stream" label is not proof that the URL is a direct media file.
     return "EMBED";
 }
 
@@ -331,13 +334,21 @@ function toPlayerLinks(node) {
     for (var i = 0; i < rows.length; i++) {
         var source = rows[i];
         if (!source.url || isDownloadSource(source)) continue;
+        var type = playerType(source);
+        // This repository has no embed-page resolver. Returning EMBED URLs created a
+        // selectable item which the player could never resolve, so expose only direct media.
+        if (type === "EMBED") continue;
+
+        // Pass the real CDN URL to NANA TV. On Android the app's own stream proxy handles
+        // redirects, Range, Referer/User-Agent sessions, and HLS relative segment URLs.
+        // Wrapping a playlist in an unrelated workers.dev URL breaks relative HLS URIs
+        // unless that external worker rewrites every URI tag and segment reference.
+        var server = source.name || source.hoster || source.provider || "Stream";
         links.push({
-            url: workerProxyUrl(source.url),
-            type: playerType(source),
+            url: source.url,
+            type: type,
             quality: source.quality || null,
-            // Match the upstream CCloud client: pass the URL directly to the player
-            // and do not invent Referer/User-Agent headers for VOD streams.
-            playerName: source.name || "CCloud",
+            playerName: "CCloud · " + S(server),
             translation: source.language || null,
             segments: [],
             videoId: null
