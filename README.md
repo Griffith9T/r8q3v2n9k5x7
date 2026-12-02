@@ -20,7 +20,7 @@ https://raw.githubusercontent.com/Griffith9T/r8q3v2n9k5x7/main/repository/index.
 - CCloud catalogue calls go directly to the CCloud API hosts through NANA TV's native extension HTTP bridge. Browser CORS does not apply to this native request path.
 - Video URLs are no longer wrapped in the external \`workers.dev/proxy?url=\` endpoint. That wrapper could break relative HLS playlist references unless the Worker rewrote every URI and forwarded byte ranges correctly.
 - Direct URLs and media types are returned to NANA TV. On Android, NANA TV's internal stream proxy can pass Range requests and redirects for the browser player; CCloud links are also routed to the native Media3 player for better device codec compatibility.
-- HLS, DASH, MP4/WebM and MKV are classified separately. Non-media/download links are not offered as playable links.
+- HLS and DASH are classified separately; progressive media containers (including MKV/WebM) use Hibiki's `DIRECT_MP4` link type. NANA TV infers the actual container MIME type from the URL for native Android playback. Non-media/download links are not offered as playable links.
 
 The source still uses the primary CCloud API host and the two fallback hosts that appear in the public CCloud Android client's \`BaseRepository.kt\`.
 
