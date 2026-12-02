@@ -343,14 +343,13 @@ function toPlayerLinks(node) {
         // redirects, Range, Referer/User-Agent sessions, and HLS relative segment URLs.
         // Wrapping a playlist in an unrelated workers.dev URL breaks relative HLS URIs
         // unless that external worker rewrites every URI tag and segment reference.
-        var server = source.name || source.hoster || source.provider || "CCloud";
         links.push({
             url: source.url,
             type: type,
-            // Hibiki treats the server/player and the video quality as separate selection dimensions.
-            // Keep the API's resolution label clean; use playerName for the CDN/server identity.
+            // CCloud's Source model exposes id, quality, type and url; it does not expose a server name.
+            // Keep the provider identity stable and preserve the API's quality label verbatim.
             quality: source.quality ? S(source.quality) : null,
-            playerName: S(server),
+            playerName: "CCloud",
             translation: source.language || null,
             segments: [],
             videoId: null
