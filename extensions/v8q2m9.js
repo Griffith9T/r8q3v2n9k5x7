@@ -317,10 +317,10 @@ function playerType(source) {
     if (url.endsWith(".mpd") || kind.indexOf("dash") >= 0 || kind === "mpd" || kind === "application/dash+xml") {
         return "DIRECT_DASH";
     }
-    // Only containers the web player can demux are DIRECT_MP4. MKV/AVI/FLV/TS/MOV
-    // fall through to EMBED and are skipped by toPlayerLinks instead of Format error.
-    if ([".mp4", ".m4v", ".webm"].some(function (ext) { return url.endsWith(ext); }) ||
-        ["mp4", "m4v", "webm", "video/mp4", "video/webm"].indexOf(kind) >= 0) {
+    // Hibiki has no DIRECT_MKV link type. Progressive video containers use
+    // DIRECT_MP4; the NANA TV Android player infers the actual MIME type from URL.
+    if ([".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".ts", ".flv"].some(function (ext) { return url.endsWith(ext); }) ||
+        ["mp4", "m4v", "mkv", "matroska", "webm", "mov", "avi", "mpegts", "flv", "video/mp4", "video/x-matroska", "video/webm"].indexOf(kind) >= 0) {
         return "DIRECT_MP4";
     }
     // A generic "video"/"stream" label is not proof that the URL is a direct media file.
