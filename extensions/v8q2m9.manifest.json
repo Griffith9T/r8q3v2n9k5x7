@@ -1,14 +1,20 @@
 {
-  "id": "v8q2m9",
-  "name": "nana tv IR",
-  "version": "1.4.3",
-  "author": "NANA TV",
-  "lang": "fa",
-  "capabilities": [
-    "LATEST_RELEASES",
-    "PLAYBACK"
-  ],
-  "resolverDependencies": [],
-  "isNsfw": false,
-  "type": "source"
+    "id":  "v8q2m9",
+    "name":  "nana tv IR",
+    "version":  "1.4.4",
+    "author":  "NANA TV",
+    "lang":  "fa",
+    "capabilities":  [
+                         "LATEST_RELEASES",
+                         "PLAYBACK"
+                     ],
+    "resolverDependencies":  [
+
+                             ],
+    "isNsfw":  false,
+    "type":  "source",
+    "cleartextPlaybackHosts":  [
+                                   "peer.tct.149.dlserver1010.info",
+                                   "dlserver1010.info"
+                               ]
 }
