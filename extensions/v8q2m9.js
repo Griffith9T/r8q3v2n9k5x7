@@ -317,14 +317,19 @@ function playerType(source) {
     if (url.endsWith(".mpd") || kind.indexOf("dash") >= 0 || kind === "mpd" || kind === "application/dash+xml") {
         return "DIRECT_DASH";
     }
-    // Hibiki has no DIRECT_MKV link type. Progressive video containers use
-    // DIRECT_MP4; the NANA TV Android player infers the actual MIME type from URL.
-    if ([".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".ts", ".flv"].some(function (ext) { return url.endsWith(ext); }) ||
-        ["mp4", "m4v", "mkv", "matroska", "webm", "mov", "avi", "mpegts", "flv", "video/mp4", "video/x-matroska", "video/webm"].indexOf(kind) >= 0) {
+    // Only containers the web player can demux are DIRECT_MP4. MKV/AVI/FLV/TS/MOV
+    // fall through to EMBED and are skipped by toPlayerLinks instead of Format error.
+    if ([".mp4", ".m4v", ".webm"].some(function (ext) { return url.endsWith(ext); }) ||
+        ["mp4", "m4v", "webm", "video/mp4", "video/webm"].indexOf(kind) >= 0) {
         return "DIRECT_MP4";
     }
     // A generic "video"/"stream" label is not proof that the URL is a direct media file.
     return "EMBED";
+}
+
+function inferredQuality(url) {
+    var match = S(url).match(/(360|480|540|576|720|1080)p/i);
+    return match ? match[1] + "p" : null;
 }
 
 function toPlayerLinks(node) {
@@ -347,7 +352,7 @@ function toPlayerLinks(node) {
             type: type,
             // CCloud's Source model exposes id, quality, type and url; it does not expose a server name.
             // Keep the provider identity stable and preserve the API's quality label verbatim.
-            quality: source.quality ? S(source.quality) : null,
+            quality: source.quality ? S(source.quality) : inferredQuality(source.url),
             playerName: "CCloud",
             translation: source.language || null,
             segments: [],
