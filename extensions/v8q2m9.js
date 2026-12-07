@@ -332,96 +332,79 @@ function inferredQuality(url) {
     return match ? match[1] + "p" : null;
 }
 
+function isTrailerSource(source) {
+    var hay = (S(source.quality) + " " + S(source.type) + " " + S(source.name) + " " + S(source.language) + " " + S(source.url)).toLowerCase();
+    return /trailer|teaser|tizer|preview|promo|تیزر|تریلر/.test(hay);
+}
+function extensionOf(url) {
+    var clean = S(url).toLowerCase().split("?")[0].split("#")[0];
+    var match = clean.match(/\.([a-z0-9]+)$/);
+    return match ? "." + match[1] : "";
+}
+function normalizedQuality(source) {
+    var fromLabel = S(source.quality).match(/(1080|720|576|540|480|360)p/i);
+    if (fromLabel) return fromLabel[1] + "p";
+    var fromUrl = S(source.url).match(/(1080|720|576|540|480|360)p/i);
+    if (fromUrl) return fromUrl[1] + "p";
+    var bare = S(source.quality).match(/\b(1080|720|576|540|480|360)\b/);
+    if (bare) return bare[1] + "p";
+    var ext = extensionOf(source.url);
+    return ext ? ext.substring(1).toUpperCase() : null;
+}
+function inferTranslation(source) {
+    var hay = (S(source.quality) + " " + S(source.type) + " " + S(source.name) + " " + S(source.language) + " " + S(source.url)).toLowerCase();
+    if (/hardsub|hard-sub/.test(hay) || hay.indexOf("چسبیده") >= 0) return "HardSub";
+    if (/softsub|soft-sub/.test(hay)) return "SoftSub";
+    if (/duble|dubbed/.test(hay) || hay.indexOf("دوبله") >= 0) return "Dubbed";
+    return source.language ? S(source.language) : null;
+}
+function containerRank(link) {
+    if (link.type === "DIRECT_HLS") return 0;
+    var ext = extensionOf(link.url);
+    if (ext === ".mp4" || ext === ".m4v") return 1;
+    if (ext === ".webm") return 2;
+    return 3;
+}
+function qualityRank(link) {
+    var match = S(link.quality).match(/^(\d{3,4})p$/i);
+    return match ? parseInt(match[1], 10) : -1;
+}
 function toPlayerLinks(node) {
     var rows = sourceArray(node);
-    var links = [];
+    var decorated = [];
+    var seen = {};
     for (var i = 0; i < rows.length; i++) {
         var source = rows[i];
-        if (!source.url || isDownloadSource(source)) continue;
+        if (!source.url || isDownloadSource(source) || isTrailerSource(source)) continue;
         var type = playerType(source);
-        // This repository has no embed-page resolver. Returning EMBED URLs created a
-        // selectable item which the player could never resolve, so expose only direct media.
         if (type === "EMBED") continue;
-
-        // Pass the real CDN URL to NANA TV. On Android the app's own stream proxy handles
-        // redirects, Range, Referer/User-Agent sessions, and HLS relative segment URLs.
-        // Wrapping a playlist in an unrelated workers.dev URL breaks relative HLS URIs
-        // unless that external worker rewrites every URI tag and segment reference.
-        links.push({
-            url: source.url,
-            type: type,
-            // CCloud's Source model exposes id, quality, type and url; it does not expose a server name.
-            // Keep the provider identity stable and preserve the API's quality label verbatim.
-            quality: source.quality ? S(source.quality) : inferredQuality(source.url),
-            playerName: "CCloud",
-            translation: source.language || null,
-            segments: [],
-            videoId: null
+        var quality = normalizedQuality(source);
+        var translation = inferTranslation(source);
+        var dedupeKey = type + "|" + quality + "|" + translation + "|" + extensionOf(source.url);
+        if (seen[dedupeKey]) continue;
+        seen[dedupeKey] = true;
+        decorated.push({
+            index: decorated.length,
+            link: {
+                url: source.url,
+                type: type,
+                quality: quality,
+                headers: {},
+                playerName: "CCloud",
+                translation: translation,
+                segments: [],
+                videoId: null
+            }
         });
     }
-    return links;
-}
-
-function collectEpisodeArrays(root) {
-    var output = [];
-    function walk(node, depth) {
-        if (!node || depth > 12) return;
-        if (Array.isArray(node)) {
-            for (var i = 0; i < node.length; i++) walk(node[i], depth + 1);
-            return;
-        }
-        if (typeof node !== "object") return;
-        if (Array.isArray(node.episodes)) {
-            output.push({ owner: node, episodes: node.episodes });
-            return;
-        }
-        var keys = ["seasons", "data", "results", "items", "series"];
-        for (var k = 0; k < keys.length; k++) {
-            if (node[keys[k]]) walk(node[keys[k]], depth + 1);
-        }
-    }
-    walk(root, 0);
-    if (output.length === 0 && Array.isArray(root) && root.length > 0) {
-        var looksLikeEpisodes = root.some(function (item) {
-            return item && typeof item === "object" &&
-                (item.sources || item.url || item.files || item.streams);
-        });
-        if (looksLikeEpisodes) output.push({ owner: {}, episodes: root });
-    }
-    return output;
-}
-
-function loadSeriesGroups(record) {
-    var path = "/api/season/by/serie/" + encodeURIComponent(record.apiId) + "/" + API_KEY + "/";
-    var response = requestJson(path);
-    var containers = collectEpisodeArrays(response.data);
-    var groups = [];
-
-    for (var s = 0; s < containers.length; s++) {
-        var container = containers[s];
-        var owner = container.owner || {};
-        var groupId = record.id + "::season::" + s;
-        var groupTitle = S(owner.title || owner.name || owner.season || "Season " + (s + 1));
-        var episodes = [];
-
-        for (var e = 0; e < container.episodes.length; e++) {
-            var rawEpisode = container.episodes[e];
-            if (!rawEpisode || typeof rawEpisode !== "object") continue;
-            var apiEpisodeId = rawEpisode.id !== undefined && rawEpisode.id !== null ?
-                S(rawEpisode.id) : S(rawEpisode.episode_id || e + 1);
-            var episodeId = record.id + "::s" + s + "::e" + e + "::" + apiEpisodeId;
-            var number = safeNumber(rawEpisode.number || rawEpisode.ordinal ||
-                rawEpisode.episode_number || rawEpisode.episode || e + 1);
-            var episodeTitle = S(rawEpisode.title || rawEpisode.name || rawEpisode.label ||
-                "Episode " + (number || e + 1));
-            episodeCache[episodeId] = { raw: rawEpisode, record: record, base: response.base };
-            episodes.push({ id: episodeId, number: number || e + 1, title: episodeTitle });
-        }
-        if (episodes.length > 0) {
-            groups.push({ id: groupId, title: groupTitle, episodes: episodes, qualityLabel: null });
-        }
-    }
-    return groups;
+    decorated.sort(function (a, b) {
+        var rankDiff = containerRank(a.link) - containerRank(b.link);
+        if (rankDiff !== 0) return rankDiff;
+        var qualityDiff = qualityRank(b.link) - qualityRank(a.link);
+        if (qualityDiff !== 0) return qualityDiff;
+        return a.index - b.index;
+    });
+    return decorated.map(function (entry) { return entry.link; });
 }
 
 var Provider = {
